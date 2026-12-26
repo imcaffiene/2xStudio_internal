@@ -18,6 +18,7 @@ There is no public sign-up. Accounts are only created with `npm run user:add`.
 - Revenue is counted when a payment arrives, in rupees, by Indian financial year (April to March).
 - GST is left out of revenue. TDS is included, because the client paid it on your behalf.
 - For foreign invoices, revenue is the rupee amount that reached the bank.
+- A project can have a payment plan. Each phase is invoiced once, and its status comes from that invoice. Cancelling the invoice frees the phase.
 - Drafts have no number. Issuing assigns the next one and freezes both parties' details. Issued invoices can be cancelled, not edited.
 
 ## Hosting

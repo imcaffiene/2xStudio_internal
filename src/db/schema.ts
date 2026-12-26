@@ -1,4 +1,4 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { Buyer, Seller } from "@/lib/invoice";
 
@@ -50,9 +50,20 @@ export const projects = sqliteTable("projects", {
   notes: text("notes").notNull().default(""),
 });
 
+/** One part of a project's payment plan, such as "Advance". Whether it is paid comes from its invoice. */
+export const phases = sqliteTable("phases", {
+  id: id(),
+  projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  name: text("name").notNull(),
+  amount: integer("amount").notNull(), // before GST, in the project currency
+  dueDate: text("due_date").notNull().default(""),
+}, (t) => [index("phases_project").on(t.projectId)]);
+
 export const invoices = sqliteTable("invoices", {
   id: id(),
   projectId: integer("project_id").notNull().references(() => projects.id),
+  phaseId: integer("phase_id").references(() => phases.id, { onDelete: "set null" }),
   // Drafts have no number. It is assigned on issue so the sequence never has gaps.
   number: text("number"),
   fy: text("fy"),
@@ -71,6 +82,8 @@ export const invoices = sqliteTable("invoices", {
   uniqueIndex("invoices_number").on(t.number),
   uniqueIndex("invoices_fy_seq").on(t.fy, t.seq),
   index("invoices_project").on(t.projectId),
+  // A phase is billed once. Cancelling its invoice frees it to be billed again.
+  uniqueIndex("invoices_phase").on(t.phaseId).where(sql`status <> 'cancelled'`),
 ]);
 
 export const invoiceItems = sqliteTable("invoice_items", {
@@ -113,6 +126,10 @@ export const clientsRelations = relations(clients, ({ many }) => ({ projects: ma
 export const projectsRelations = relations(projects, ({ one, many }) => ({
   client: one(clients, { fields: [projects.clientId], references: [clients.id] }),
   invoices: many(invoices),
+  phases: many(phases),
+}));
+export const phasesRelations = relations(phases, ({ one }) => ({
+  project: one(projects, { fields: [phases.projectId], references: [projects.id] }),
 }));
 export const invoicesRelations = relations(invoices, ({ one, many }) => ({
   project: one(projects, { fields: [invoices.projectId], references: [projects.id] }),

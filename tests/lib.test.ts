@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { addDays, financialYear, fyMonths, isDate } from "../src/lib/dates";
 import { invoiceState, invoiceTotals, paymentRevenue, settled, stateLabel, suggestTaxMode } from "../src/lib/invoice";
 import { formatTotals, parseHundredths } from "../src/lib/money";
+import { splitValue } from "../src/lib/phases";
 
 test("financial year turns over on 1 April", () => {
   assert.equal(financialYear("2027-03-31"), "26-27");
@@ -40,6 +41,12 @@ test("invoice state", () => {
   assert.equal(invoiceState(inv, 100, "2026-12-27"), "overdue");
   assert.equal(invoiceState(inv, 0, "2026-12-27"), "paid");
   assert.equal(stateLabel("overdue", "2026-12-26", "2026-12-27"), "1 day overdue");
+});
+test("payment plan split always adds up to the project value", () => {
+  assert.deepEqual(splitValue(20000000, [30, 40, 30]), [6000000, 8000000, 6000000]);
+  // Whole rupees, with the last phase taking what rounding leaves over.
+  assert.deepEqual(splitValue(10000100, [50, 50]), [5000100, 5000000]);
+  assert.equal(splitValue(9999999, [25, 25, 25, 25]).reduce((a, b) => a + b), 9999999);
 });
 test("GST suggestion", () => {
   const seller = { gstin: "X", state: "Bihar" };

@@ -8,7 +8,7 @@ import { Field } from "./ui";
 
 type Line = { key: number; description: string; qty: string; rate: string };
 export type InvoiceDraft = {
-  projectId: number; currency: string; issueDate: string; dueDate: string; taxMode: TaxMode; taxRate: number; notes: string;
+  projectId: number; phaseId?: number; currency: string; issueDate: string; dueDate: string; taxMode: TaxMode; taxRate: number; notes: string;
   items: { description: string; qtyHundredths: number; rate: number }[];
 };
 
@@ -28,6 +28,7 @@ export function InvoiceForm({ id, draft }: { id?: number; draft: InvoiceDraft })
   return (
     <ActionForm action={saveInvoice.bind(null, id ?? null)} submit="Save draft" className="form">
       <input type="hidden" name="projectId" value={draft.projectId} />
+      {draft.phaseId && <input type="hidden" name="phaseId" value={draft.phaseId} />}
       <Field label="Invoice date"><input type="date" name="issueDate" defaultValue={draft.issueDate} required /></Field>
       <Field label="Due date"><input type="date" name="dueDate" defaultValue={draft.dueDate} required /></Field>
 

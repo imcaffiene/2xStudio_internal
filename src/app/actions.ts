@@ -1,15 +1,16 @@
 "use server";
-import { and, count, eq, max } from "drizzle-orm";
+import { and, count, eq, inArray, max, ne, notInArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db";
-import { clients, invoiceItems, invoices, payments, projects, settings } from "@/db/schema";
+import { clients, invoiceItems, invoices, payments, phases, projects, settings } from "@/db/schema";
 import { requireUser, signIn, signOut } from "@/lib/auth";
 import { STAGES, STATUSES } from "@/lib/constants";
 import { getInvoice, getSettings, toBuyer, toSeller } from "@/lib/data";
 import { financialYear, isDate, today } from "@/lib/dates";
 import { formatMoney, CURRENCIES, parseHundredths } from "@/lib/money";
+import { planLinks } from "@/lib/phases";
 
 export type FormState = { error: string } | { ok: string } | null;
 
@@ -123,6 +124,52 @@ export async function deleteProject(id: number): Promise<FormState> {
   redirect("/projects");
 }
 
+// Payment plan
+
+export async function savePlan(projectId: number, _: FormState, fd: FormData): Promise<FormState> {
+  await requireUser();
+  const [ids, names, amounts, dates, links] = ["phaseId", "name", "amount", "dueDate", "invoiceId"].map((k) => fd.getAll(k).map(String));
+  const rows: { id: number; name: string; amount: number; dueDate: string; invoiceId: number }[] = [];
+  for (const [i, raw] of names!.entries()) {
+    const name = raw.trim().slice(0, 100);
+    const amount = parseHundredths(amounts![i] ?? "");
+    const dueDate = dates![i] ?? "";
+    if (!name) return { error: `Name phase ${i + 1}, or remove it.` };
+    if (!amount) return { error: `Enter an amount for "${name}".` };
+    if (dueDate && !isDate(dueDate)) return { error: `Enter a valid date for "${name}".` };
+    rows.push({ id: Number(ids![i]) || 0, name, amount, dueDate, invoiceId: Number(links![i]) || 0 });
+  }
+  const linked = rows.map((r) => r.invoiceId).filter(Boolean);
+  if (new Set(linked).size < linked.length) return { error: "Two phases are matched to the same invoice." };
+
+  const error = await db.transaction(async (tx) => {
+    const [project] = await tx.select().from(projects).where(eq(projects.id, projectId));
+    if (!project) return "This project no longer exists.";
+    const over = rows.reduce((sum, r) => sum + r.amount, 0) - project.value;
+    if (over > 0) return `The phases add up to ${formatMoney(over, project.currency)} more than the project value.`;
+
+    const live = await tx.select({ id: invoices.id, phaseId: invoices.phaseId }).from(invoices)
+      .where(and(eq(invoices.projectId, projectId), ne(invoices.status, "cancelled")));
+    if (fd.get("before") !== planLinks(live)) return "An invoice changed while you were editing. Reload the page and try again.";
+    if (linked.some((id) => !live.some((i) => i.id === id))) return "One of the matched invoices isn't part of this project.";
+
+    const existing = (await tx.select({ id: phases.id }).from(phases).where(eq(phases.projectId, projectId))).map((p) => p.id);
+    const kept = rows.map((r) => r.id).filter((id) => existing.includes(id));
+    if (live.length) await tx.update(invoices).set({ phaseId: null }).where(inArray(invoices.id, live.map((i) => i.id)));
+    await tx.delete(phases).where(and(eq(phases.projectId, projectId), notInArray(phases.id, kept)));
+    for (const [position, { id, invoiceId, ...phase }] of rows.entries()) {
+      const phaseId = existing.includes(id)
+        ? (await tx.update(phases).set({ ...phase, position }).where(eq(phases.id, id)), id)
+        : (await tx.insert(phases).values({ ...phase, projectId, position }).returning({ id: phases.id }))[0]!.id;
+      if (invoiceId) await tx.update(invoices).set({ phaseId }).where(eq(invoices.id, invoiceId));
+    }
+    return null;
+  });
+  if (error) return { error };
+  refresh();
+  redirect(`/projects/${projectId}`);
+}
+
 // Invoices
 
 const invoiceSchema = z.object({
@@ -148,6 +195,13 @@ export async function saveInvoice(id: number | null, _: FormState, fd: FormData)
     items.push({ description, qtyHundredths, rate });
   }
   if (!items.length) return { error: "Add at least one line to the invoice." };
+  const phaseId = Number(fd.get("phaseId")) || null;
+  if (!id && phaseId) {
+    const [phase] = await db.select({ projectId: phases.projectId }).from(phases).where(eq(phases.id, phaseId));
+    if (phase?.projectId !== data.projectId) return { error: "This phase is no longer in the payment plan. Start again from the project." };
+    const [taken] = await db.select({ n: count() }).from(invoices).where(and(eq(invoices.phaseId, phaseId), ne(invoices.status, "cancelled")));
+    if (taken?.n) return { error: "This phase already has an invoice. Open it from the project." };
+  }
 
   const savedId = await db.transaction(async (tx) => {
     let invoiceId = id;
@@ -157,7 +211,7 @@ export async function saveInvoice(id: number | null, _: FormState, fd: FormData)
       if (!updated.length) return null;
       await tx.delete(invoiceItems).where(eq(invoiceItems.invoiceId, invoiceId));
     } else {
-      invoiceId = (await tx.insert(invoices).values(data).returning({ id: invoices.id }))[0]!.id;
+      invoiceId = (await tx.insert(invoices).values({ ...data, phaseId }).returning({ id: invoices.id }))[0]!.id;
     }
     await tx.insert(invoiceItems).values(items.map((i) => ({ ...i, invoiceId: invoiceId! })));
     return invoiceId;

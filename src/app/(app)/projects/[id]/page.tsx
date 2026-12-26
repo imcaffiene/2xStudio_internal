@@ -1,11 +1,12 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { setStage } from "@/app/actions";
 import { ActionForm } from "@/components/form";
+import { PaymentPlan } from "@/components/payment-plan";
 import { Empty, InvoiceTable, PageHead } from "@/components/ui";
 import { db } from "@/db";
-import { projects } from "@/db/schema";
+import { phases, projects } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { STAGES, titleCase } from "@/lib/constants";
 import { projectInvoices } from "@/lib/data";
@@ -16,7 +17,7 @@ import { formatMoney, formatTotals } from "@/lib/money";
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   await requireUser();
   const id = Number((await params).id) || 0;
-  const project = await db.query.projects.findFirst({ where: eq(projects.id, id), with: { client: true } });
+  const project = await db.query.projects.findFirst({ where: eq(projects.id, id), with: { client: true, phases: { orderBy: [asc(phases.position)] } } });
   if (!project) notFound();
   const invoices = await projectInvoices(id);
   const issued = invoices.filter((i) => i.status === "issued");
@@ -47,6 +48,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
         <div><dt>Started</dt><dd>{formatDate(project.startDate) || "Not set"}</dd></div>
         <div><dt>Deadline</dt><dd>{formatDate(project.dueDate) || "Not set"}</dd></div>
       </dl>
+
+      <PaymentPlan project={project} phases={project.phases} invoices={invoices} />
 
       <section className="block">
         <h2>Invoices</h2>
