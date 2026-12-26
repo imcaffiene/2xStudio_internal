@@ -28,6 +28,7 @@ Live at https://internal.2xstudio.in, on Vercel (project `2xstudio-internal`) wi
 ```sh
 npm run deploy          # put the current code live; also updates the database tables
 npm run user:add:live   # add a person to the live site, or reset their password
+npm run user:remove:live   # list live accounts and remove one
 ```
 
 Both need `npx vercel login` with the studio's Vercel account. Local development uses its own database in `data/`, separate from the live one. After changing `src/db/schema.ts`, run `npm run db:generate` before deploying.

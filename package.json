@@ -14,6 +14,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "user:add": "tsx scripts/add-user.ts",
     "user:add:live": "npx --yes vercel@latest env run -e production -- tsx scripts/add-user.ts",
+    "user:remove": "tsx scripts/remove-user.ts",
+    "user:remove:live": "npx --yes vercel@latest env run -e production -- tsx scripts/remove-user.ts",
     "deploy": "npx --yes vercel@latest deploy --prod"
   },
   "dependencies": {
