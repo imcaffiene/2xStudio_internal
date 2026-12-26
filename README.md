@@ -22,10 +22,14 @@ There is no public sign-up. Accounts are only created with `npm run user:add`.
 
 ## Hosting
 
-- **Vercel or similar:** SQLite files don't persist there. Create a [Turso](https://turso.tech) database and set `DATABASE_URL` and `DATABASE_AUTH_TOKEN`.
-- **Your own server:** `npm run build && npm start` behind HTTPS. Sign-in cookies need HTTPS everywhere except localhost. Back up `data/`.
+Live at https://internal.2xstudio.in, on Vercel (project `2xstudio-internal`) with a Turso database in Mumbai.
 
-Run `npm run db:migrate` against the hosted database before the first deploy, and after any schema change (`npm run db:generate` creates the migration).
+```sh
+npm run deploy          # put the current code live; also updates the database tables
+npm run user:add:live   # add a person to the live site, or reset their password
+```
+
+Both need `npx vercel login` with the studio's Vercel account. Local development uses its own database in `data/`, separate from the live one. After changing `src/db/schema.ts`, run `npm run db:generate` before deploying.
 
 ## Checks
 

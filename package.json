@@ -6,12 +6,15 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "vercel-build": "tsx scripts/migrate.ts && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
-    "user:add": "tsx scripts/add-user.ts"
+    "user:add": "tsx scripts/add-user.ts",
+    "user:add:live": "npx --yes vercel@latest env run -e production -- tsx scripts/add-user.ts",
+    "deploy": "npx --yes vercel@latest deploy --prod"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
